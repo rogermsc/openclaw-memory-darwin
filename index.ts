@@ -139,7 +139,15 @@ export default definePluginEntry({
                 count: 0,
               });
             }
-            await ticketBook.record(sessionKeyOf(toolCtx), outcome.ticketId);
+            try {
+              await ticketBook.record(sessionKeyOf(toolCtx), outcome.ticketId);
+            } catch (recordErr) {
+              // The ticket is already open in the ledger; if we cannot
+              // remember it, release its escrow now rather than letting
+              // it pin entries until expiry with nobody to settle it.
+              await ledger.abandon(outcome.ticketId).catch(() => undefined);
+              throw recordErr;
+            }
             return textResult(formatRecallResult(outcome.answer, outcome.ticketId), {
               silent: false,
               ticketId: outcome.ticketId,
@@ -215,13 +223,22 @@ export default definePluginEntry({
             if (!entryId) {
               return textResult("memory_forget requires entryId.", { error: "missing_param" });
             }
-            const { forgotten } = await ledger.forget(entryId);
-            return forgotten
-              ? textResult(`Entry ${entryId} buried.`, { action: "deleted", entryId })
-              : textResult(`Entry ${entryId} not found (already dead or never existed).`, {
-                  action: "not_found",
-                  entryId,
-                });
+            const { forgotten, reason } = await ledger.forget(entryId);
+            if (forgotten) {
+              return textResult(`Entry ${entryId} buried.`, { action: "deleted", entryId });
+            }
+            if (reason) {
+              // Escrow refusal: the entry is alive but a pending ticket
+              // names it; burying it now would falsify that settlement.
+              return textResult(
+                `Entry ${entryId} not buried: ${reason}. It can be forgotten once its pending outcome settles.`,
+                { action: "refused", entryId, reason },
+              );
+            }
+            return textResult(`Entry ${entryId} not found (already dead or never existed).`, {
+              action: "not_found",
+              entryId,
+            });
           } catch (err) {
             api.logger.warn(`${PLUGIN_ID}: forget failed: ${String(err)}`);
             return errorResult("Memory forget", err);
@@ -243,20 +260,37 @@ export default definePluginEntry({
           successDelta: cfg.successDelta,
           failureDelta: cfg.failureDelta,
         });
-        for (const ticketId of tickets) {
+        const maxAgeMs = cfg.maxTicketAgeHours * 60 * 60 * 1000;
+        let settledCount = 0;
+        for (const ticket of tickets) {
+          // A ticket orphaned by a run that died without agent_end must
+          // not inherit THIS run's outcome: stale tickets are abandoned
+          // (settled at zero), the honest reading of "never measured".
+          const stale = maxAgeMs > 0 && Date.now() - ticket.at > maxAgeMs;
           try {
-            const { settled } = await ledger.settle(ticketId, plan.delta, plan.detail);
-            if (!settled) {
+            if (stale) {
+              await ledger.abandon(ticket.id);
+              api.logger.info(`${PLUGIN_ID}: abandoned stale ticket ${ticket.id}`);
+              continue;
+            }
+            const { settled } = await ledger.settle(ticket.id, plan.delta, plan.detail);
+            if (settled) {
+              settledCount += 1;
+            } else {
               api.logger.warn(
-                `${PLUGIN_ID}: ticket ${ticketId} not settled (unknown or expired in ledger)`,
+                `${PLUGIN_ID}: ticket ${ticket.id} not settled (unknown or expired in ledger)`,
               );
             }
           } catch (err) {
-            api.logger.warn(`${PLUGIN_ID}: settle ${ticketId} failed: ${String(err)}`);
+            // The settle never reached the ledger: put the ticket back
+            // so a later agent_end (or staleness) resolves it, instead
+            // of leaving it pinned in escrow until ledger expiry.
+            await ticketBook.record(key, ticket.id).catch(() => undefined);
+            api.logger.warn(`${PLUGIN_ID}: settle ${ticket.id} failed (re-queued): ${String(err)}`);
           }
         }
         api.logger.info(
-          `${PLUGIN_ID}: settled ${tickets.length} ticket(s) for "${key}" (delta ${plan.delta})`,
+          `${PLUGIN_ID}: settled ${settledCount}/${tickets.length} ticket(s) for "${key}" (delta ${plan.delta})`,
         );
       } catch (err) {
         api.logger.warn(`${PLUGIN_ID}: settlement failed: ${String(err)}`);
@@ -265,6 +299,20 @@ export default definePluginEntry({
 
     // Periodic upkeep: deaths, consolidation, ticket expiry.
     let tickTimer: ReturnType<typeof setInterval> | null = null;
+    let tickInFlight = false;
+    const runTick = async () => {
+      if (tickInFlight) return; // a slow tick must not stack another
+      tickInFlight = true;
+      try {
+        const out = await ledger.tick();
+        await ticketBook.setLastTickAt(Date.now());
+        api.logger.info(`${PLUGIN_ID}: tick ${JSON.stringify(out)}`);
+      } catch (err) {
+        api.logger.warn(`${PLUGIN_ID}: tick failed: ${String(err)}`);
+      } finally {
+        tickInFlight = false;
+      }
+    };
     api.registerService({
       id: `${PLUGIN_ID}-tick`,
       start: () => {
@@ -272,16 +320,20 @@ export default definePluginEntry({
           api.logger.info(`${PLUGIN_ID}: periodic tick disabled (tickIntervalHours <= 0)`);
           return;
         }
-        const intervalMs = cfg.tickIntervalHours * 60 * 60 * 1000;
+        // Node clamps setInterval delays above 2^31-1 ms to 1 ms (a
+        // tick-per-millisecond subprocess storm); cap explicitly. The
+        // catch-up check below keeps long cadences honest anyway.
+        const intervalMs = Math.min(cfg.tickIntervalHours * 60 * 60 * 1000, 2 ** 31 - 1);
+        // Catch up after restarts: the countdown is volatile, the
+        // last-tick timestamp is not.
+        void ticketBook
+          .lastTickAt()
+          .then((last) => {
+            if (last === undefined || Date.now() - last >= intervalMs) return runTick();
+          })
+          .catch(() => undefined);
         tickTimer = setInterval(() => {
-          ledger
-            .tick()
-            .then((out) => {
-              api.logger.info(`${PLUGIN_ID}: tick ${JSON.stringify(out)}`);
-            })
-            .catch((err) => {
-              api.logger.warn(`${PLUGIN_ID}: tick failed: ${String(err)}`);
-            });
+          void runTick();
         }, intervalMs);
         tickTimer.unref?.();
         api.logger.info(`${PLUGIN_ID}: tick service started (every ${cfg.tickIntervalHours}h)`);

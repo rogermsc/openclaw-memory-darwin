@@ -78,7 +78,7 @@ test("decide maps the CLI JSON to a DecideOutcome", async () => {
   const outcome = await client.decide("which port?");
   assert.deepEqual(outcome, { answer: "use port 3001", ticketId: "t-99", silent: false });
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].argv.slice(-2), ["decide", "which port?"]);
+  assert.deepEqual(calls[0].argv.slice(-3), ["decide", "--", "which port?"]);
   assert.equal(calls[0].timeoutMs, 1000);
 });
 
@@ -97,10 +97,10 @@ test("settle passes delta and optional detail", async () => {
   const client = new LedgerClient(SETTINGS, run);
   const result = await client.settle("t-1", -1, "agent_end success=false");
   assert.deepEqual(result, { settled: true });
-  assert.deepEqual(calls[0].argv.slice(-5), ["settle", "t-1", "-1", "--detail", "agent_end success=false"]);
+  assert.deepEqual(calls[0].argv.slice(-6), ["settle", "--detail", "agent_end success=false", "--", "t-1", "-1"]);
 
   await client.settle("t-2", 1);
-  assert.deepEqual(calls[1].argv.slice(-3), ["settle", "t-2", "1"]);
+  assert.deepEqual(calls[1].argv.slice(-4), ["settle", "--", "t-2", "1"]);
 });
 
 test("settle reports settled=false for unknown tickets", async () => {
@@ -114,10 +114,10 @@ test("add passes --source only when given", async () => {
   const client = new LedgerClient(SETTINGS, run);
   const result = await client.add("q", "a", "agent-x");
   assert.deepEqual(result, { entryId: "e-1" });
-  assert.deepEqual(calls[0].argv.slice(-5), ["add", "q", "a", "--source", "agent-x"]);
+  assert.deepEqual(calls[0].argv.slice(-6), ["add", "--source", "agent-x", "--", "q", "a"]);
 
   await client.add("q2", "a2");
-  assert.deepEqual(calls[1].argv.slice(-3), ["add", "q2", "a2"]);
+  assert.deepEqual(calls[1].argv.slice(-4), ["add", "--", "q2", "a2"]);
 });
 
 test("non-zero exit becomes an error carrying the stderr tail", async () => {
@@ -148,4 +148,56 @@ test("runner rejection is wrapped with the command name", async () => {
     () => new LedgerClient(SETTINGS, run).stats(),
     /failed to run darwin-memo: .*ENOENT/,
   );
+});
+
+test("dash-leading agent strings ride after the -- separator", () => {
+  // argparse reads dash-leading positionals as options unless they
+  // follow "--"; agent text like "--help" or "-k something" must not
+  // be interpretable as flags.
+  const argv = buildLedgerArgv(SETTINGS, ["decide", "--", "--help"]);
+  assert.deepEqual(argv.slice(-3), ["decide", "--", "--help"]);
+});
+
+test("exec serializes concurrent invocations", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const runner: CommandRunner = async () => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return { code: 0, stdout: '{"settled": true}\n', stderr: "" };
+  };
+  const client = new LedgerClient(SETTINGS, runner);
+  await Promise.all([
+    client.settle("t1", 1),
+    client.settle("t2", 1),
+    client.settle("t3", 1),
+  ]);
+  assert.equal(maxInFlight, 1, "one darwin-memo process at a time");
+});
+
+test("a failed invocation does not poison the queue", async () => {
+  let calls = 0;
+  const runner: CommandRunner = async () => {
+    calls += 1;
+    if (calls === 1) return { code: 2, stdout: "", stderr: "boom" };
+    return { code: 0, stdout: '{"settled": true}\n', stderr: "" };
+  };
+  const client = new LedgerClient(SETTINGS, runner);
+  await assert.rejects(() => client.settle("t1", 1), /exited with code 2/);
+  assert.deepEqual(await client.settle("t2", 1), { settled: true });
+});
+
+test("forget surfaces the escrow reason", async () => {
+  const runner: CommandRunner = async () => ({
+    code: 0,
+    stdout: '{"forgotten": false, "reason": "escrowed by a pending ticket"}\n',
+    stderr: "",
+  });
+  const client = new LedgerClient(SETTINGS, runner);
+  assert.deepEqual(await client.forget("e1"), {
+    forgotten: false,
+    reason: "escrowed by a pending ticket",
+  });
 });

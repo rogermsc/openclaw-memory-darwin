@@ -92,12 +92,12 @@ async function main(): Promise<void> {
 
   // 4. Simulated agent_end (what the hook does): take tickets, settle each.
   const tickets = await book.takeAll(sessionKeyOf(ctx));
-  assert.deepEqual(tickets, [outcome.ticketId]);
+  assert.deepEqual(tickets.map((t) => t.id), [outcome.ticketId]);
   const plan = planSettlement({ success: true, durationMs: 4321 }, deltas);
   assert.equal(plan.delta, 1.0);
-  for (const ticketId of tickets) {
-    const { settled } = await ledger.settle(ticketId, plan.delta, plan.detail);
-    assert.equal(settled, true, `ticket ${ticketId} settled`);
+  for (const ticket of tickets) {
+    const { settled } = await ledger.settle(ticket.id, plan.delta, plan.detail);
+    assert.equal(settled, true, `ticket ${ticket.id} settled`);
   }
   console.log(`PASS settle: ${tickets.length} ticket(s) at delta ${plan.delta} ("${plan.detail}")`);
 

@@ -18,6 +18,13 @@ export type DarwinMemoryConfig = {
   failureDelta: number;
   /** Hours between background `ledger tick` upkeep runs; <= 0 disables the service. */
   tickIntervalHours: number;
+  /**
+   * Open tickets older than this are abandoned (settled at zero) rather
+   * than settled with the current run's outcome: a ticket orphaned by a
+   * run that died without agent_end must not inherit a later run's
+   * measurement. <= 0 disables the staleness check.
+   */
+  maxTicketAgeHours: number;
   /** Timeout for each darwin-memo invocation, in milliseconds. */
   commandTimeoutMs: number;
 };
@@ -28,6 +35,7 @@ export const CONFIG_DEFAULTS = {
   successDelta: 1.0,
   failureDelta: -1.0,
   tickIntervalHours: 24,
+  maxTicketAgeHours: 24,
   commandTimeoutMs: 15000,
 } as const;
 
@@ -38,6 +46,7 @@ const KNOWN_KEYS = [
   "successDelta",
   "failureDelta",
   "tickIntervalHours",
+  "maxTicketAgeHours",
   "commandTimeoutMs",
 ] as const;
 
@@ -52,6 +61,7 @@ export const CONFIG_JSON_SCHEMA = {
     successDelta: { type: "number" },
     failureDelta: { type: "number" },
     tickIntervalHours: { type: "number" },
+    maxTicketAgeHours: { type: "number" },
     commandTimeoutMs: { type: "number", minimum: 1 },
   },
 } as const;
@@ -109,6 +119,7 @@ export function resolveConfig(raw: unknown, defaultMemoryPath: string): ConfigRe
     successDelta: readNumber("successDelta", CONFIG_DEFAULTS.successDelta),
     failureDelta: readNumber("failureDelta", CONFIG_DEFAULTS.failureDelta),
     tickIntervalHours: readNumber("tickIntervalHours", CONFIG_DEFAULTS.tickIntervalHours),
+    maxTicketAgeHours: readNumber("maxTicketAgeHours", CONFIG_DEFAULTS.maxTicketAgeHours),
     commandTimeoutMs: readNumber("commandTimeoutMs", CONFIG_DEFAULTS.commandTimeoutMs, { min: 1 }),
   };
 

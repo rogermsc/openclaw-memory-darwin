@@ -16,6 +16,7 @@ test("empty config gets all defaults", () => {
     successDelta: 1.0,
     failureDelta: -1.0,
     tickIntervalHours: 24,
+    maxTicketAgeHours: 24,
     commandTimeoutMs: 15000,
   });
 });

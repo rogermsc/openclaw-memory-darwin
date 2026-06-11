@@ -29,6 +29,9 @@
       "commandTimeoutMs": {
         "type": "number",
         "minimum": 1
+      },
+      "maxTicketAgeHours": {
+        "type": "number"
       }
     }
   },
@@ -70,6 +73,12 @@
       "label": "Command timeout (ms)",
       "placeholder": "15000",
       "help": "Timeout for each darwin-memo invocation",
+      "advanced": true
+    },
+    "maxTicketAgeHours": {
+      "label": "Max ticket age (hours)",
+      "placeholder": "24",
+      "help": "Tickets older than this are abandoned at settlement instead of inheriting the current run's outcome; 0 or less disables",
       "advanced": true
     }
   }

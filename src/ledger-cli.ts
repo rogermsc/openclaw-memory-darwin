@@ -81,13 +81,29 @@ export function parseLastJsonLine(stdout: string): Record<string, unknown> {
 export class LedgerClient {
   private readonly settings: LedgerSettings;
   private readonly run: CommandRunner;
+  /** Tail of the invocation chain; see exec(). */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(settings: LedgerSettings, run: CommandRunner) {
     this.settings = settings;
     this.run = run;
   }
 
-  private async exec(sub: string[]): Promise<Record<string, unknown>> {
+  /**
+   * One invocation at a time: the CLI documents that concurrent runs
+   * against one ledger file are last-writer-wins (no locking), so
+   * concurrent tool calls or a tick racing a settlement would silently
+   * drop writes. Chaining on a private queue serializes every operation
+   * issued through this client.
+   */
+  private exec(sub: string[]): Promise<Record<string, unknown>> {
+    const next = this.queue.then(() => this.execNow(sub));
+    // Failures must not poison the chain for the next caller.
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  private async execNow(sub: string[]): Promise<Record<string, unknown>> {
     const argv = buildLedgerArgv(this.settings, sub);
     let result: RunResult;
     try {
@@ -108,7 +124,7 @@ export class LedgerClient {
 
   /** Answer a query and open a ticket. ticketId is null when memory is silent. */
   async decide(query: string): Promise<DecideOutcome> {
-    const out = await this.exec(["decide", query]);
+    const out = await this.exec(["decide", "--", query]);
     const answer = typeof out.answer === "string" ? out.answer : null;
     const ticketId = typeof out.ticket_id === "string" ? out.ticket_id : null;
     return { answer, ticketId, silent: out.silent === true || ticketId === null };
@@ -116,30 +132,38 @@ export class LedgerClient {
 
   /** Report a ticket's measured outcome. */
   async settle(ticketId: string, delta: number, detail?: string): Promise<{ settled: boolean }> {
-    const sub = ["settle", ticketId, String(delta)];
+    // Options before "--", positionals after: argparse on Python < 3.14
+    // rejects exponent-form negatives like -1e-7 (String(-0.0000001))
+    // as positionals unless they follow the "--" separator.
+    const sub = ["settle"];
     if (detail) sub.push("--detail", detail);
+    sub.push("--", ticketId, String(delta));
     const out = await this.exec(sub);
     return { settled: out.settled === true };
   }
 
   /** Release a ticket never acted on. */
   async abandon(ticketId: string): Promise<{ abandoned: boolean }> {
-    const out = await this.exec(["abandon", ticketId]);
+    const out = await this.exec(["abandon", "--", ticketId]);
     return { abandoned: out.abandoned === true };
   }
 
   /** Write a new entry at spawn energy. */
   async add(question: string, answer: string, source?: string): Promise<{ entryId: string }> {
-    const sub = ["add", question, answer];
+    const sub = ["add"];
     if (source) sub.push("--source", source);
+    sub.push("--", question, answer);
     const out = await this.exec(sub);
     return { entryId: typeof out.entry_id === "string" ? out.entry_id : "" };
   }
 
-  /** Bury an entry by id. */
-  async forget(entryId: string): Promise<{ forgotten: boolean }> {
-    const out = await this.exec(["forget", entryId]);
-    return { forgotten: out.forgotten === true };
+  /** Bury an entry by id. `reason` distinguishes escrow refusals. */
+  async forget(entryId: string): Promise<{ forgotten: boolean; reason?: string }> {
+    const out = await this.exec(["forget", "--", entryId]);
+    return {
+      forgotten: out.forgotten === true,
+      ...(typeof out.reason === "string" ? { reason: out.reason } : {}),
+    };
   }
 
   /** Upkeep, deaths, consolidation, expiry. */
