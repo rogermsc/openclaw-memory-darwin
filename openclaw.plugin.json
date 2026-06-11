@@ -1,0 +1,76 @@
+{
+  "id": "openclaw-memory-darwin",
+  "kind": "memory",
+  "name": "Memory (Darwin)",
+  "description": "Outcome-settled agent memory: lessons earn or lose energy from measured run outcomes via the darwin-memo ledger.",
+  "version": "0.1.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "command": {
+        "type": "string"
+      },
+      "memoryPath": {
+        "type": "string"
+      },
+      "resourceScale": {
+        "type": "number"
+      },
+      "successDelta": {
+        "type": "number"
+      },
+      "failureDelta": {
+        "type": "number"
+      },
+      "tickIntervalHours": {
+        "type": "number"
+      },
+      "commandTimeoutMs": {
+        "type": "number",
+        "minimum": 1
+      }
+    }
+  },
+  "uiHints": {
+    "command": {
+      "label": "darwin-memo command",
+      "placeholder": "darwin-memo",
+      "help": "Executable name on PATH or absolute path to the darwin-memo CLI"
+    },
+    "memoryPath": {
+      "label": "Ledger file",
+      "placeholder": "~/.openclaw/memory/darwin/memory.json",
+      "help": "Ledger JSON file; created by darwin-memo on first use",
+      "advanced": true
+    },
+    "resourceScale": {
+      "label": "Resource scale",
+      "placeholder": "1.0",
+      "help": "resource_scale passed to the ledger (scales settle deltas)",
+      "advanced": true
+    },
+    "successDelta": {
+      "label": "Success delta",
+      "placeholder": "1.0",
+      "help": "Energy delta per open ticket when a run ends successfully"
+    },
+    "failureDelta": {
+      "label": "Failure delta",
+      "placeholder": "-1.0",
+      "help": "Energy delta per open ticket when a run ends in failure"
+    },
+    "tickIntervalHours": {
+      "label": "Tick interval (hours)",
+      "placeholder": "24",
+      "help": "Hours between background ledger upkeep ticks; 0 or less disables",
+      "advanced": true
+    },
+    "commandTimeoutMs": {
+      "label": "Command timeout (ms)",
+      "placeholder": "15000",
+      "help": "Timeout for each darwin-memo invocation",
+      "advanced": true
+    }
+  }
+}

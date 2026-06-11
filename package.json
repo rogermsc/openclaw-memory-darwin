@@ -1,0 +1,30 @@
+{
+  "name": "openclaw-memory-darwin",
+  "version": "0.1.0",
+  "description": "OpenClaw memory-slot plugin backed by darwin-memo's outcome-settled ledger",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "openclaw",
+    "plugin",
+    "memory",
+    "darwin-memo"
+  ],
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/config.test.ts test/ledger-cli.test.ts test/prompt.test.ts test/settlement.test.ts test/ticket-book.test.ts",
+    "e2e": "node --experimental-strip-types scripts/e2e-bridge.ts"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.3.24"
+  },
+  "peerDependenciesMeta": {
+    "openclaw": {
+      "optional": true
+    }
+  }
+}
