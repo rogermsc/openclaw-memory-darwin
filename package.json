@@ -12,7 +12,8 @@
   ],
   "scripts": {
     "test": "node --experimental-strip-types --test test/config.test.ts test/ledger-cli.test.ts test/prompt.test.ts test/settlement.test.ts test/ticket-book.test.ts",
-    "e2e": "node --experimental-strip-types scripts/e2e-bridge.ts"
+    "e2e": "node --experimental-strip-types scripts/e2e-bridge.ts",
+    "prepublishOnly": "npm test"
   },
   "openclaw": {
     "extensions": [
@@ -26,5 +27,23 @@
     "openclaw": {
       "optional": true
     }
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rogermsc/openclaw-memory-darwin.git"
+  },
+  "homepage": "https://github.com/rogermsc/openclaw-memory-darwin#readme",
+  "bugs": {
+    "url": "https://github.com/rogermsc/openclaw-memory-darwin/issues"
+  },
+  "author": "Roger Simoes",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "files": [
+    "index.ts",
+    "src/",
+    "openclaw.plugin.json",
+    "VERIFICATION.md"
+  ]
 }
