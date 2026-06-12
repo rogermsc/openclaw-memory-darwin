@@ -3,7 +3,7 @@
   "kind": "memory",
   "name": "Memory (Darwin)",
   "description": "Outcome-settled agent memory: lessons earn or lose energy from measured run outcomes via the darwin-memo ledger.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
