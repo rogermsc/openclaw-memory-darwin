@@ -1,6 +1,6 @@
 {
   "name": "openclaw-memory-darwin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenClaw memory-slot plugin backed by darwin-memo's outcome-settled ledger",
   "type": "module",
   "license": "MIT",
@@ -18,7 +18,13 @@
   "openclaw": {
     "extensions": [
       "./index.ts"
-    ]
+    ],
+    "compat": {
+      "pluginApi": ">=2026.3.24"
+    },
+    "build": {
+      "openclawVersion": "2026.3.24"
+    }
   },
   "peerDependencies": {
     "openclaw": ">=2026.3.24"
