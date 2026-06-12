@@ -27,16 +27,16 @@ JSON object per call.
 
 ## Install
 
-Linked (development, recommended while iterating):
-
-```bash
-openclaw plugins install --link /path/to/openclaw-memory-darwin
-```
-
-From npm (once published):
+From the registry ([npm](https://www.npmjs.com/package/openclaw-memory-darwin)):
 
 ```bash
 openclaw plugins install openclaw-memory-darwin
+```
+
+Linked (development, while iterating on a checkout):
+
+```bash
+openclaw plugins install --link /path/to/openclaw-memory-darwin
 ```
 
 Installing a `kind: "memory"` plugin automatically claims the memory slot and disables the other
